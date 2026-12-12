@@ -1,0 +1,1211 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Zenkai AI // Smart Academic Study Planner</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#090d16" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Plus Jakarta Sans', 'sans-serif'],
+            display: ['Orbitron', 'sans-serif'],
+          }
+        }
+      }
+    };
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+    }
+  </script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;900&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
+    body { font-family: 'Plus Jakarta Sans', sans-serif; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-thumb { background: rgba(99, 102, 241, 0.35); border-radius: 999px; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-[#090d16] dark:text-slate-100 min-h-screen transition-colors">
+
+  <!-- Mobile Top Header -->
+  <header class="lg:hidden sticky top-0 z-40 bg-white/90 dark:bg-[#0f1626]/95 backdrop-blur border-b border-slate-200 dark:border-slate-800 px-4 py-3 flex items-center justify-between">
+    <div class="flex items-center gap-2.5">
+      <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-600 to-cyan-500 flex items-center justify-center font-display font-black text-white text-sm">Z</div>
+      <div>
+        <h1 class="font-display font-bold text-xs tracking-wider">ZENKAI AI PLANNER</h1>
+        <p id="mobile-sub-header" class="text-[10px] text-slate-500 dark:text-slate-400">Personal Academic Assistant</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-2">
+      <button onclick="toggleTheme()" class="p-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs">🌓</button>
+      <button onclick="toggleMobileNav()" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-bold">☰ Menu</button>
+    </div>
+  </header>
+
+  <div class="flex min-h-screen">
+    <!-- Sidebar Navigation (All 11 Pages) -->
+    <aside id="sidebar" class="fixed inset-y-0 left-0 z-50 w-64 transform -translate-x-full lg:translate-x-0 lg:static transition-transform duration-200 bg-white dark:bg-[#0d1322] border-r border-slate-200 dark:border-slate-800/90 flex flex-col justify-between">
+      <div>
+        <div class="p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+          <div class="flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-cyan-500 flex items-center justify-center font-display font-black text-white shadow-md">Z</div>
+            <div>
+              <h1 class="font-display font-bold text-sm tracking-wider">ZENKAI AI</h1>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400">Academic Architect</p>
+            </div>
+          </div>
+          <button onclick="toggleMobileNav()" class="lg:hidden text-slate-400 text-sm">✕</button>
+        </div>
+
+        <nav id="nav-links" class="p-3 space-y-1 overflow-y-auto max-h-[calc(100vh-150px)]"></nav>
+      </div>
+
+      <div class="p-4 border-t border-slate-200 dark:border-slate-800 space-y-2">
+        <div class="flex items-center justify-between text-xs">
+          <span class="text-slate-500 dark:text-slate-400">Theme</span>
+          <button onclick="toggleTheme()" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 font-semibold">🌓 Switch Mode</button>
+        </div>
+        <button onclick="resetAllData()" class="w-full py-1.5 rounded-lg bg-rose-500/10 text-rose-500 border border-rose-500/20 text-[11px] font-semibold">
+          Reset All App Data
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <main class="flex-1 p-4 sm:p-6 max-w-6xl mx-auto w-full">
+      <div id="page-container"></div>
+    </main>
+  </div>
+
+  <script>
+    const PAGES = [
+      { id: 'dashboard', label: '1. Dashboard', icon: '📊' },
+      { id: 'subjects', label: '2. My Subjects', icon: '📚' },
+      { id: 'syllabus', label: '3. My Syllabus', icon: '🗂️' },
+      { id: 'college', label: '4. College Timetable', icon: '🏫' },
+      { id: 'planner', label: '5. AI Study Planner', icon: '🧠' },
+      { id: 'schedule', label: '6. Daily Schedule', icon: '📅' },
+      { id: 'tracker', label: '7. Progress Tracker', icon: '⏱️' },
+      { id: 'analytics', label: '8. Analytics', icon: '📈' },
+      { id: 'exam', label: '9. Exam Preparation', icon: '🎯' },
+      { id: 'assistant', label: '10. AI Assistant', icon: '🤖' },
+      { id: 'settings', label: '11. Settings & Profile', icon: '⚙️' }
+    ];
+
+    const DEFAULT_STATE = {
+      activePage: 'dashboard',
+      theme: 'dark',
+      profile: {
+        name: '',
+        college: '',
+        degree: 'B.Tech Computer Science & Engineering',
+        semester: '',
+        goals: '',
+        targetCgpa: '9.0',
+        dailyStudyHours: 4,
+        preferredStudy: '17:00 - 23:00',
+        sleepStart: '23:30',
+        sleepEnd: '06:30'
+      },
+      subjects: [],
+      routine: [],
+      schedule: [],
+      studyLogs: [],
+      chatHistory: [
+        { role: 'ai', text: 'Welcome! Enter your subjects, syllabus topics, and college routine manually. Once added, ask me "What should I study now?" or "Create tomorrow\'s timetable" and I will compute everything from your live records.' }
+      ]
+    };
+
+    let state = JSON.parse(localStorage.getItem('zenkai_full_planner_v1')) || DEFAULT_STATE;
+    let activeTimer = { slotId: null, topicId: null, subjectId: null, plannedMins: 45, secondsLeft: 2700, elapsedSecs: 0, interruptions: 0, running: false, interval: null };
+
+    function saveState() {
+      localStorage.setItem('zenkai_full_planner_v1', JSON.stringify(state));
+    }
+
+    function resetAllData() {
+      if (confirm('Erase all subjects, syllabus topics, schedules, and logs?')) {
+        localStorage.removeItem('zenkai_full_planner_v1');
+        location.reload();
+      }
+    }
+
+    function toggleTheme() {
+      state.theme = state.theme === 'dark' ? 'light' : 'dark';
+      document.documentElement.classList.toggle('dark', state.theme === 'dark');
+      saveState();
+    }
+
+    function toggleMobileNav() {
+      document.getElementById('sidebar').classList.toggle('-translate-x-full');
+    }
+
+    function navigate(pageId) {
+      state.activePage = pageId;
+      document.getElementById('sidebar').classList.add('-translate-x-full');
+      saveState();
+      renderNav();
+      renderPage();
+    }
+
+    function toMins(hhmm) {
+      if (!hhmm) return 0;
+      const [h, m] = hhmm.split(':').map(Number);
+      return h * 60 + m;
+    }
+
+    function toHHMM(mins) {
+      const h = Math.floor(mins / 60) % 24;
+      const m = mins % 60;
+      return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+    }
+
+    function formatDuration(mins) {
+      if (mins <= 0) return '0m';
+      const h = Math.floor(mins / 60);
+      const m = mins % 60;
+      return h > 0 ? (m > 0 ? `${h}h ${m}m` : `${h}h`) : `${m}m`;
+    }
+
+    function getAllTopicsFlat() {
+      const list = [];
+      state.subjects.forEach(sub => {
+        (sub.units || []).forEach(unit => {
+          (unit.topics || []).forEach(topic => {
+            list.push({ sub, unit, topic });
+          });
+        });
+      });
+      return list;
+    }
+
+    function computeSubjectPriority(sub) {
+      let daysToExam = 45;
+      if (sub.examDate) {
+        const diff = Math.ceil((new Date(sub.examDate) - new Date()) / (1000 * 3600 * 24));
+        daysToExam = Math.max(1, diff);
+      }
+      const urgency = Math.min(3.5, 30 / daysToExam);
+      const prepGap = Math.max(1, 6 - Number(sub.prepLevel || 2));
+      const topics = (sub.units || []).flatMap(u => u.topics || []);
+      const pending = topics.filter(t => t.status !== 'Completed').length;
+      const weak = topics.filter(t => t.status !== 'Completed' && t.strength === 'Weak').length;
+      if (pending === 0 && topics.length > 0) return 0.3;
+      return Number(((Number(sub.difficulty) * 1.6) + (Number(sub.importance) * 1.5) + (prepGap * 1.4) + (urgency * 2.2) + (weak * 0.8) + (pending * 0.35)).toFixed(2));
+    }
+
+    function getFreeWindows(dayLabel = 'All') {
+      const intervals = [];
+      const sStart = toMins(state.profile.sleepStart || '23:30');
+      const sEnd = toMins(state.profile.sleepEnd || '06:30');
+      if (sStart > sEnd) {
+        intervals.push([0, sEnd], [sStart, 1440]);
+      } else {
+        intervals.push([sStart, sEnd]);
+      }
+
+      state.routine.forEach(r => {
+        if (r.isBlocked && (r.day === 'All' || r.day === dayLabel || dayLabel === 'All')) {
+          const st = toMins(r.start);
+          const en = toMins(r.end);
+          if (en > st) intervals.push([st, en]);
+        }
+      });
+
+      intervals.sort((a, b) => a[0] - b[0]);
+      const merged = [];
+      for (const [st, en] of intervals) {
+        if (!merged.length || st > merged[merged.length - 1][1]) merged.push([st, en]);
+        else merged[merged.length - 1][1] = Math.max(merged[merged.length - 1][1], en);
+      }
+
+      const free = [];
+      let cursor = 0;
+      for (const [st, en] of merged) {
+        if (st - cursor >= 30) free.push([cursor, st]);
+        cursor = Math.max(cursor, en);
+      }
+      if (1440 - cursor >= 30) free.push([cursor, 1440]);
+      return free;
+    }
+
+    function runAIScheduler(label = 'Today') {
+      if (!state.subjects.length) {
+        alert('Please add at least one subject manually in "My Subjects" first.');
+        navigate('subjects');
+        return;
+      }
+      const allTopics = getAllTopicsFlat();
+      if (!allTopics.length) {
+        alert('Please add units and topics under your subjects in "My Syllabus" first.');
+        navigate('syllabus');
+        return;
+      }
+
+      const freeWindows = getFreeWindows('All');
+      const budgetMins = Math.round(Number(state.profile.dailyStudyHours || 4) * 60);
+      const scoredSubs = state.subjects.map(s => ({ sub: s, weight: computeSubjectPriority(s) }))
+        .sort((a, b) => b.weight - a.weight);
+      const totalWeight = scoredSubs.reduce((acc, x) => acc + x.weight, 0) || 1;
+
+      const queue = [];
+      scoredSubs.forEach(({ sub, weight }) => {
+        const subBudget = Math.max(30, Math.round((weight / totalWeight) * budgetMins));
+        let allocated = 0;
+        const subTopics = (sub.units || []).flatMap(u => (u.topics || []).map(t => ({ unit: u, topic: t })))
+          .sort((a, b) => {
+            const rankStatus = s => s === 'In Progress' ? 0 : s === 'Needs Revision' ? 1 : s === 'Not Started' ? 2 : 3;
+            if (rankStatus(a.topic.status) !== rankStatus(b.topic.status)) return rankStatus(a.topic.status) - rankStatus(b.topic.status);
+            if ((a.topic.strength === 'Weak') !== (b.topic.strength === 'Weak')) return a.topic.strength === 'Weak' ? -1 : 1;
+            return Number(b.topic.difficulty || 3) - Number(a.topic.difficulty || 3);
+          });
+
+        for (const { unit, topic } of subTopics) {
+          if (topic.status === 'Completed' && topic.strength !== 'Weak') continue;
+          if (allocated >= subBudget) break;
+          const rem = Math.max(25, Number(topic.estMins || 45) - Number(topic.spentMins || 0));
+          const chunk = Math.min(rem, sub.difficulty >= 4 ? 60 : 45, subBudget - allocated);
+          if (chunk >= 25) {
+            queue.push({
+              sub, unit, topic,
+              duration: chunk,
+              slotType: topic.status === 'Needs Revision' ? 'Revision' : 'Study'
+            });
+            allocated += chunk;
+          }
+        }
+      });
+
+      const generated = [];
+      let usedMins = 0;
+      let qIdx = 0;
+
+      for (const [wStart, wEnd] of freeWindows) {
+        let cursor = wStart;
+        while (cursor + 25 <= wEnd && qIdx < queue.length && usedMins < budgetMins) {
+          const item = queue[qIdx];
+          const dur = Math.min(item.duration, wEnd - cursor, budgetMins - usedMins);
+          if (dur < 25) break;
+          generated.push({
+            id: 'slot_' + Date.now() + '_' + qIdx,
+            dayLabel: label,
+            subjectId: item.sub.id,
+            subjectName: item.sub.name,
+            unitName: item.unit.name,
+            topicId: item.topic.id,
+            topicTitle: item.topic.title,
+            slotType: item.slotType,
+            start: toHHMM(cursor),
+            end: toHHMM(cursor + dur),
+            allocatedMins: dur,
+            actualMins: 0,
+            objective: `Complete ${item.topic.title} (${item.unit.name})`,
+            target: `${dur}m deep focus • Confirm topic status after session`,
+            status: 'Scheduled'
+          });
+          cursor += dur;
+          usedMins += dur;
+          qIdx++;
+
+          if (cursor + 35 <= wEnd && usedMins < budgetMins) {
+            generated.push({
+              id: 'brk_' + cursor,
+              dayLabel: label,
+              slotType: 'Break',
+              subjectName: 'Recovery Break',
+              unitName: 'Cognitive Rest',
+              topicTitle: 'Hydrate & Step Away from Screen',
+              start: toHHMM(cursor),
+              end: toHHMM(cursor + 10),
+              allocatedMins: 10,
+              actualMins: 0,
+              objective: 'Reset focus before next study block',
+              target: '10m rest',
+              status: 'Break'
+            });
+            cursor += 10;
+          }
+        }
+      }
+
+      state.schedule = generated;
+      saveState();
+      renderPage();
+    }
+
+    function reschedulePendingTopics() {
+      const pendingSlots = state.schedule.filter(s => s.slotType !== 'Break' && s.status !== 'Completed');
+      if (!pendingSlots.length) {
+        alert('All scheduled study slots are already marked completed!');
+        return;
+      }
+      pendingSlots.forEach(s => {
+        const found = getAllTopicsFlat().find(x => x.topic.id === s.topicId);
+        if (found && found.topic.status !== 'Completed') {
+          found.topic.status = 'In Progress';
+        }
+      });
+      runAIScheduler('Adjusted Tomorrow Plan');
+      alert(`Recalculated ${pendingSlots.length} incomplete topic(s) into tomorrow's available windows without exceeding your daily study hour cap.`);
+    }
+
+    function renderNav() {
+      document.getElementById('nav-links').innerHTML = PAGES.map(p => `
+        <button onclick="navigate('${p.id}')"
+          class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition ${
+            state.activePage === p.id
+              ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/25'
+              : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70'
+          }">
+          <span>${p.icon}</span>
+          <span class="truncate">${p.label}</span>
+        </button>
+      `).join('');
+    }
+
+    function renderPage() {
+      const el = document.getElementById('page-container');
+      const p = state.activePage;
+      if (p === 'dashboard') el.innerHTML = viewDashboard();
+      else if (p === 'subjects') el.innerHTML = viewSubjects();
+      else if (p === 'syllabus') el.innerHTML = viewSyllabus();
+      else if (p === 'college') el.innerHTML = viewCollegeTimetable();
+      else if (p === 'planner') el.innerHTML = viewAIPlanner();
+      else if (p === 'schedule') el.innerHTML = viewDailySchedule();
+      else if (p === 'tracker') el.innerHTML = viewProgressTracker();
+      else if (p === 'analytics') el.innerHTML = viewAnalytics();
+      else if (p === 'exam') el.innerHTML = viewExamPrep();
+      else if (p === 'assistant') el.innerHTML = viewAssistant();
+      else if (p === 'settings') el.innerHTML = viewSettings();
+    }
+
+    function viewDashboard() {
+      const allTopics = getAllTopicsFlat();
+      const completedTopics = allTopics.filter(x => x.topic.status === 'Completed').length;
+      const remainingTopics = allTopics.length - completedTopics;
+      const studySlots = state.schedule.filter(s => s.slotType !== 'Break');
+      const plannedMins = studySlots.reduce((a, b) => a + b.allocatedMins, 0);
+      const actualMins = studySlots.reduce((a, b) => a + b.actualMins, 0);
+      const targetPct = plannedMins > 0 ? Math.min(100, Math.round((actualMins / plannedMins) * 100)) : 0;
+
+      return `
+        <div class="space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-xl font-bold">Welcome${state.profile.name ? ', ' + state.profile.name : ''} 👋</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400">${state.profile.college || 'Configure your profile in Settings'} • ${state.profile.degree} ${state.profile.semester ? '• Sem ' + state.profile.semester : ''}</p>
+            </div>
+            <div class="flex gap-2">
+              <button onclick="navigate('subjects')" class="px-3 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 text-xs font-bold">+ Add Subject</button>
+              <button onclick="runAIScheduler('Today')" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow">✨ Generate AI Timetable</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div class="p-4 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800">
+              <p class="text-[11px] text-slate-400">Planned vs Actual Today</p>
+              <p class="font-display font-bold text-lg mt-1 text-indigo-500 tabular-nums">${formatDuration(actualMins)} / ${formatDuration(plannedMins)}</p>
+              <p class="text-[11px] text-slate-400 mt-1">${targetPct}% of daily target</p>
+            </div>
+            <div class="p-4 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800">
+              <p class="text-[11px] text-slate-400">Topics Completed</p>
+              <p class="font-display font-bold text-lg mt-1 text-emerald-500 tabular-nums">${completedTopics} / ${allTopics.length}</p>
+              <p class="text-[11px] text-slate-400 mt-1">${remainingTopics} remaining</p>
+            </div>
+            <div class="p-4 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800">
+              <p class="text-[11px] text-slate-400">Active Subjects</p>
+              <p class="font-display font-bold text-lg mt-1 text-cyan-500 tabular-nums">${state.subjects.length}</p>
+              <p class="text-[11px] text-slate-400 mt-1">100% manually entered</p>
+            </div>
+            <div class="p-4 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800">
+              <p class="text-[11px] text-slate-400">Study Sessions Logged</p>
+              <p class="font-display font-bold text-lg mt-1 text-amber-500 tabular-nums">${state.studyLogs.length}</p>
+              <p class="text-[11px] text-slate-400 mt-1">Goal: ${state.profile.dailyStudyHours}h/day</p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <div class="lg:col-span-7 p-5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800">
+              <div class="flex items-center justify-between mb-3">
+                <h3 class="font-bold text-sm">Today's AI Generated Schedule</h3>
+                <button onclick="reschedulePendingTopics()" class="text-xs text-amber-500 font-semibold hover:underline">↻ Reschedule Missed</button>
+              </div>
+              ${!state.schedule.length ? `
+                <div class="p-6 text-center border border-dashed border-slate-700 rounded-xl">
+                  <p class="text-xs text-slate-400">No schedule generated yet. Add your subjects, syllabus topics, and college routine, then click <b>Generate AI Timetable</b>.</p>
+                </div>
+              ` : `
+                <div class="space-y-2 max-h-80 overflow-y-auto pr-1">
+                  ${state.schedule.map(s => `
+                    <div class="p-3 rounded-xl border ${s.slotType === 'Break' ? 'border-emerald-500/20 bg-emerald-500/5' : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/80'} flex items-center justify-between gap-2">
+                      <div class="min-w-0">
+                        <span class="text-[10px] font-mono font-bold text-indigo-400">${s.start} – ${s.end} (${s.allocatedMins}m)</span>
+                        <p class="text-xs font-bold truncate">${s.subjectName}: ${s.topicTitle}</p>
+                        <p class="text-[10px] text-slate-400 truncate">Actual Read: ${s.actualMins}m / ${s.allocatedMins}m</p>
+                      </div>
+                      ${s.slotType !== 'Break' ? `
+                        <button onclick="loadSlotInTimer('${s.id}')" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-[11px] font-bold shrink-0">▶ Study</button>
+                      ` : ''}
+                    </div>
+                  `).join('')}
+                </div>
+              `}
+            </div>
+
+            <div class="lg:col-span-5 p-5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800">
+              <h3 class="font-bold text-sm mb-3">Subject-Wise Completion</h3>
+              ${!state.subjects.length ? `<p class="text-xs text-slate-400">No subjects added yet.</p>` : `
+                <div class="space-y-3">
+                  ${state.subjects.map(sub => {
+                    const topics = (sub.units || []).flatMap(u => u.topics || []);
+                    const done = topics.filter(t => t.status === 'Completed').length;
+                    const pct = topics.length ? Math.round((done / topics.length) * 100) : 0;
+                    return `
+                      <div>
+                        <div class="flex justify-between text-xs mb-1">
+                          <span class="font-semibold truncate">${sub.name} <span class="text-slate-400">(${sub.code || 'No code'})</span></span>
+                          <span class="font-bold text-indigo-400">${pct}%</span>
+                        </div>
+                        <div class="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                          <div class="h-full bg-gradient-to-r from-indigo-500 to-cyan-400" style="width:${pct}%"></div>
+                        </div>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+              `}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function addSubjectHandler(e) {
+      e.preventDefault();
+      const name = document.getElementById('f-sub-name').value.trim();
+      if (!name) return;
+      const totalUnits = Math.max(1, parseInt(document.getElementById('f-sub-units').value || '5', 10));
+      const units = [];
+      for (let i = 1; i <= totalUnits; i++) {
+        units.push({ id: 'u_' + Date.now() + '_' + i, number: i, name: `Unit ${i}`, topics: [] });
+      }
+      state.subjects.push({
+        id: 'sub_' + Date.now(),
+        name,
+        code: document.getElementById('f-sub-code').value.trim(),
+        difficulty: parseInt(document.getElementById('f-sub-diff').value, 10),
+        prepLevel: parseInt(document.getElementById('f-sub-prep').value, 10),
+        importance: parseInt(document.getElementById('f-sub-imp').value, 10),
+        examDate: document.getElementById('f-sub-exam').value,
+        units
+      });
+      saveState();
+      renderPage();
+    }
+
+    function deleteSubject(id) {
+      if (!confirm('Delete this subject and all its units/topics?')) return;
+      state.subjects = state.subjects.filter(s => s.id !== id);
+      saveState();
+      renderPage();
+    }
+
+    function viewSubjects() {
+      return `
+        <div class="space-y-5">
+          <div>
+            <h2 class="text-xl font-bold">My Subjects (Manual Entry)</h2>
+            <p class="text-xs text-slate-400">Add your exact college subjects. The AI never invents subjects—it prioritizes and schedules only what you enter.</p>
+          </div>
+
+          <form onsubmit="addSubjectHandler(event)" class="p-5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <input id="f-sub-name" required placeholder="Subject Name (e.g., Data Structures)" class="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs" />
+            <input id="f-sub-code" placeholder="Subject Code (e.g., BACSE105)" class="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs" />
+            <input id="f-sub-units" type="number" min="1" max="12" value="5" required placeholder="Total Units" class="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs" />
+            <div>
+              <label class="text-[10px] text-slate-400">Difficulty (1 Easy – 5 Hard)</label>
+              <select id="f-sub-diff" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs">
+                <option value="5">5 - Very Hard</option>
+                <option value="4">4 - Hard</option>
+                <option value="3" selected>3 - Moderate</option>
+                <option value="2">2 - Easy</option>
+                <option value="1">1 - Very Easy</option>
+              </select>
+            </div>
+            <div>
+              <label class="text-[10px] text-slate-400">Current Preparation (1 Low – 5 High)</label>
+              <select id="f-sub-prep" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs">
+                <option value="1">1 - Not Prepared</option>
+                <option value="2" selected>2 - Basic</option>
+                <option value="3">3 - Average</option>
+                <option value="4">4 - Good</option>
+                <option value="5">5 - Exam Ready</option>
+              </select>
+            </div>
+            <div>
+              <label class="text-[10px] text-slate-400">Importance &amp; Exam Date</label>
+              <div class="flex gap-2">
+                <select id="f-sub-imp" class="w-1/2 px-2 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs">
+                  <option value="5">5 - Critical</option>
+                  <option value="4" selected>4 - High</option>
+                  <option value="3">3 - Core</option>
+                  <option value="2">2 - Low</option>
+                </select>
+                <input id="f-sub-exam" type="date" class="w-1/2 px-2 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs" />
+              </div>
+            </div>
+            <button type="submit" class="sm:col-span-3 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold">+ Add Subject</button>
+          </form>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            ${state.subjects.map(sub => {
+              const topics = (sub.units || []).flatMap(u => u.topics || []);
+              const done = topics.filter(t => t.status === 'Completed').length;
+              const pct = topics.length ? Math.round((done / topics.length) * 100) : 0;
+              const weakList = topics.filter(t => t.strength === 'Weak').map(t => t.title);
+              const strongList = topics.filter(t => t.strength === 'Strong').map(t => t.title);
+              return `
+                <div class="p-4 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 space-y-2">
+                  <div class="flex justify-between items-start">
+                    <div>
+                      <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-indigo-500/15 text-indigo-400">${sub.code || 'SUBJECT'}</span>
+                      <h3 class="font-bold text-sm mt-1">${sub.name}</h3>
+                    </div>
+                    <button onclick="deleteSubject('${sub.id}')" class="text-xs text-rose-500 font-semibold">Delete</button>
+                  </div>
+                  <p class="text-[11px] text-slate-400">Units: ${sub.units.length} • Difficulty: ${sub.difficulty}/5 • Prep: ${sub.prepLevel}/5 • Exam: ${sub.examDate || 'Not set'}</p>
+                  <p class="text-[11px] text-rose-400 truncate">Weak Topics: ${weakList.length ? weakList.join(', ') : 'None tagged'}</p>
+                  <p class="text-[11px] text-emerald-400 truncate">Strong Topics: ${strongList.length ? strongList.join(', ') : 'None tagged'}</p>
+                  <div class="flex items-center justify-between pt-2 border-t border-slate-200 dark:border-slate-800">
+                    <span class="text-xs font-bold">Completion: ${pct}% (${done}/${topics.length})</span>
+                    <button onclick="navigate('syllabus')" class="text-xs text-indigo-400 font-bold hover:underline">Manage Units &amp; Topics →</button>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function renameUnit(subId, unitId) {
+      const sub = state.subjects.find(s => s.id === subId);
+      const unit = sub?.units.find(u => u.id === unitId);
+      if (!unit) return;
+      const newName = prompt('Enter Unit Name:', unit.name);
+      if (newName && newName.trim()) {
+        unit.name = newName.trim();
+        saveState();
+        renderPage();
+      }
+    }
+
+    function addTopicHandler(e, subId, unitId) {
+      e.preventDefault();
+      const form = e.target;
+      const title = form.querySelector('[name="title"]').value.trim();
+      if (!title) return;
+      const estMins = parseInt(form.querySelector('[name="estMins"]').value || '45', 10);
+      const strength = form.querySelector('[name="strength"]').value;
+      const sub = state.subjects.find(s => s.id === subId);
+      const unit = sub?.units.find(u => u.id === unitId);
+      if (!unit) return;
+      unit.topics.push({
+        id: 'top_' + Date.now(),
+        title,
+        status: 'Not Started',
+        strength,
+        difficulty: sub.difficulty,
+        estMins,
+        spentMins: 0
+      });
+      saveState();
+      renderPage();
+    }
+
+    function updateTopicStatus(subId, unitId, topicId, newStatus) {
+      const sub = state.subjects.find(s => s.id === subId);
+      const unit = sub?.units.find(u => u.id === unitId);
+      const topic = unit?.topics.find(t => t.id === topicId);
+      if (!topic) return;
+      topic.status = newStatus;
+      saveState();
+      renderPage();
+    }
+
+    function viewSyllabus() {
+      if (!state.subjects.length) {
+        return `<div class="p-6 rounded-2xl bg-white dark:bg-[#111827] border border-slate-800 text-center space-y-3">
+          <p class="text-sm font-bold">No Subjects Found</p>
+          <p class="text-xs text-slate-400">Add your subjects first so you can enter units and topics under them.</p>
+          <button onclick="navigate('subjects')" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">Go to My Subjects</button>
+        </div>`;
+      }
+      return `
+        <div class="space-y-6">
+          <div>
+            <h2 class="text-xl font-bold">My Syllabus &amp; Topic Manager</h2>
+            <p class="text-xs text-slate-400">Enter unit names and topics under each subject. Tag weak topics so the AI schedules extra focus and revision blocks.</p>
+          </div>
+          ${state.subjects.map(sub => `
+            <div class="p-5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 space-y-4">
+              <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
+                <h3 class="font-bold text-base text-indigo-400">${sub.name} (${sub.code || 'Subject'})</h3>
+                <span class="text-xs text-slate-400">Priority Score: <b class="text-white">${computeSubjectPriority(sub)}</b></span>
+              </div>
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                ${sub.units.map(u => `
+                  <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 space-y-2.5">
+                    <div class="flex items-center justify-between">
+                      <h4 class="font-bold text-xs">${u.name}</h4>
+                      <button onclick="renameUnit('${sub.id}','${u.id}')" class="text-[11px] text-indigo-400 hover:underline">Edit Unit Name</button>
+                    </div>
+                    <form onsubmit="addTopicHandler(event,'${sub.id}','${u.id}')" class="flex flex-wrap gap-1.5">
+                      <input name="title" required placeholder="Topic name..." class="flex-1 min-w-[130px] px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-xs" />
+                      <input name="estMins" type="number" min="15" max="240" value="45" title="Est. minutes" class="w-16 px-2 py-1.5 rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-xs" />
+                      <select name="strength" class="px-2 py-1.5 rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-xs">
+                        <option value="Neutral">Neutral</option>
+                        <option value="Weak">Weak</option>
+                        <option value="Strong">Strong</option>
+                      </select>
+                      <button type="submit" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold">+</button>
+                    </form>
+                    <div class="space-y-1.5 max-h-48 overflow-y-auto">
+                      ${u.topics.map(t => `
+                        <div class="p-2 rounded-lg bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 text-xs">
+                          <div class="min-w-0">
+                            <p class="font-semibold truncate">${t.title}</p>
+                            <p class="text-[10px] text-slate-400">${t.strength} • Spent ${t.spentMins}m / Est ${t.estMins}m</p>
+                          </div>
+                          <select onchange="updateTopicStatus('${sub.id}','${u.id}','${t.id}',this.value)" class="px-2 py-1 rounded bg-slate-100 dark:bg-slate-900 border border-slate-700 text-[11px]">
+                            ${['Not Started', 'In Progress', 'Completed', 'Needs Revision'].map(st => `<option value="${st}" ${t.status === st ? 'selected' : ''}>${st}</option>`).join('')}
+                          </select>
+                        </div>
+                      `).join('')}
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    function addRoutineHandler(e) {
+      e.preventDefault();
+      state.routine.push({
+        id: 'rt_' + Date.now(),
+        day: document.getElementById('rt-day').value,
+        category: document.getElementById('rt-cat').value,
+        title: document.getElementById('rt-title').value.trim(),
+        start: document.getElementById('rt-start').value,
+        end: document.getElementById('rt-end').value,
+        isBlocked: document.getElementById('rt-cat').value !== 'Free Period'
+      });
+      state.routine.sort((a, b) => toMins(a.start) - toMins(b.start));
+      saveState();
+      renderPage();
+    }
+
+    function deleteRoutine(id) {
+      state.routine = state.routine.filter(r => r.id !== id);
+      saveState();
+      renderPage();
+    }
+
+    function viewCollegeTimetable() {
+      const freeWindows = getFreeWindows('All');
+      return `
+        <div class="space-y-5">
+          <div>
+            <h2 class="text-xl font-bold">College Timetable &amp; Fixed Commitments</h2>
+            <p class="text-xs text-slate-400">Enter college start/end, classes, labs, lunch, travel, and personal blocks. The AI never schedules study during blocked periods.</p>
+          </div>
+
+          <form onsubmit="addRoutineHandler(event)" class="p-5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-5 gap-3">
+            <select id="rt-day" class="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-700 text-xs">
+              <option value="All">All Days (Mon–Sat)</option>
+              <option value="Mon">Monday</option><option value="Tue">Tuesday</option><option value="Wed">Wednesday</option>
+              <option value="Thu">Thursday</option><option value="Fri">Friday</option><option value="Sat">Saturday</option><option value="Sun">Sunday (Holiday)</option>
+            </select>
+            <select id="rt-cat" class="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-700 text-xs">
+              <option value="College Class">College Class</option>
+              <option value="Lab Session">Lab Session</option>
+              <option value="Lunch / Dinner">Lunch / Dinner</option>
+              <option value="Travel Time">Travel Time</option>
+              <option value="Personal Activity">Personal Activity</option>
+              <option value="Free Period">Free Period (Available)</option>
+            </select>
+            <input id="rt-title" required placeholder="Label (e.g., VIT Morning Slot)" class="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-700 text-xs" />
+            <div class="flex gap-1.5">
+              <input id="rt-start" type="time" value="09:00" required class="w-1/2 px-2 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-700 text-xs" />
+              <input id="rt-end" type="time" value="13:00" required class="w-1/2 px-2 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-700 text-xs" />
+            </div>
+            <button type="submit" class="py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">+ Add Block</button>
+          </form>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <div class="p-4 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 space-y-2">
+              <h3 class="font-bold text-sm">Entered Routine Blocks</h3>
+              ${!state.routine.length ? `<p class="text-xs text-slate-400">No fixed blocks entered yet.</p>` : state.routine.map(r => `
+                <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-800 flex justify-between items-center text-xs">
+                  <div>
+                    <span class="font-mono text-indigo-400 font-bold">${r.start}–${r.end}</span> • <span class="font-semibold">${r.title}</span>
+                    <p class="text-[10px] text-slate-400">${r.day} • ${r.category}</p>
+                  </div>
+                  <button onclick="deleteRoutine('${r.id}')" class="text-rose-500 text-xs">✕</button>
+                </div>
+              `).join('')}
+            </div>
+
+            <div class="p-4 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 space-y-2">
+              <h3 class="font-bold text-sm text-emerald-400">AI-Detected Free Study Windows</h3>
+              <p class="text-[11px] text-slate-400">Sleep window (${state.profile.sleepStart}–${state.profile.sleepEnd}) and blocked classes are excluded automatically:</p>
+              ${freeWindows.map(([st, en]) => `
+                <div class="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 flex justify-between text-xs font-semibold text-emerald-300">
+                  <span>${toHHMM(st)} – ${toHHMM(en)}</span>
+                  <span>${formatDuration(en - st)} available</span>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function viewAIPlanner() {
+      const scored = state.subjects.map(s => ({ sub: s, weight: computeSubjectPriority(s) }))
+        .sort((a, b) => b.weight - a.weight);
+      const totalW = scored.reduce((a, b) => a + b.weight, 0) || 1;
+      const budget = Math.round(Number(state.profile.dailyStudyHours || 4) * 60);
+
+      return `
+        <div class="space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-xl font-bold">AI Intelligent Time Allocation Engine</h2>
+              <p class="text-xs text-slate-400">Weighted allocation based on difficulty, preparation gap, exam urgency, and weak topics—never equal splitting.</p>
+            </div>
+            <button onclick="runAIScheduler('Today')" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-cyan-600 text-white text-xs font-bold shadow">✨ Compute &amp; Generate Timetable</button>
+          </div>
+
+          <div class="p-5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 space-y-3">
+            <h3 class="font-bold text-sm">Subject Priority &amp; Daily Minute Allocation (${formatDuration(budget)} Daily Budget)</h3>
+            ${!scored.length ? `<p class="text-xs text-slate-400">Add subjects first to view AI priority weights.</p>` : scored.map(({ sub, weight }) => {
+              const sharePct = Math.round((weight / totalW) * 100);
+              const mins = Math.round((weight / totalW) * budget);
+              return `
+                <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-800">
+                  <div class="flex justify-between text-xs font-bold mb-1">
+                    <span>${sub.name} <span class="text-slate-400 font-normal">(Priority Score: ${weight})</span></span>
+                    <span class="text-cyan-400">${formatDuration(mins)} / day (${sharePct}%)</span>
+                  </div>
+                  <div class="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
+                    <div class="h-full bg-cyan-400" style="width:${sharePct}%"></div>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function viewDailySchedule() {
+      return `
+        <div class="space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-xl font-bold">Daily Study Timetable</h2>
+              <p class="text-xs text-slate-400">Every session shows subject, unit, specific topic, learning objective, and expected completion target.</p>
+            </div>
+            <div class="flex gap-2">
+              <button onclick="reschedulePendingTopics()" class="px-3 py-2 rounded-xl bg-amber-500/20 text-amber-300 border border-amber-500/40 text-xs font-bold">↻ Auto-Adjust Missed</button>
+              <button onclick="runAIScheduler('Today')" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">Regenerate</button>
+            </div>
+          </div>
+
+          <div class="space-y-3">
+            ${!state.schedule.length ? `<p class="text-xs text-slate-400">No timetable generated yet. Click Regenerate above.</p>` : state.schedule.map(s => `
+              <div class="p-4 rounded-2xl bg-white dark:bg-[#111827] border ${s.status === 'Completed' ? 'border-emerald-500/50' : 'border-slate-200 dark:border-slate-800'} flex flex-wrap items-center justify-between gap-3">
+                <div class="space-y-1">
+                  <div class="flex items-center gap-2">
+                    <span class="px-2 py-0.5 rounded bg-indigo-500/15 text-indigo-400 font-mono text-xs font-bold">${s.start} – ${s.end}</span>
+                    <span class="text-xs font-bold uppercase text-slate-400">${s.allocatedMins} mins • ${s.slotType}</span>
+                  </div>
+                  <h3 class="font-bold text-sm">${s.subjectName} — <span class="text-cyan-400">${s.unitName}</span></h3>
+                  <p class="text-xs font-semibold">Topic: ${s.topicTitle}</p>
+                  <p class="text-[11px] text-slate-400">Objective: ${s.objective} • Target: ${s.target}</p>
+                </div>
+                ${s.slotType !== 'Break' ? `
+                  <div class="flex flex-col items-end gap-1.5">
+                    <span class="text-xs font-bold ${s.actualMins >= s.allocatedMins ? 'text-emerald-400' : 'text-amber-400'}">Actual: ${s.actualMins}m / ${s.allocatedMins}m</span>
+                    <button onclick="loadSlotInTimer('${s.id}')" class="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold">▶ Open in Timer</button>
+                  </div>
+                ` : ''}
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function loadSlotInTimer(slotId) {
+      const slot = state.schedule.find(s => s.id === slotId);
+      if (!slot) return;
+      clearInterval(activeTimer.interval);
+      activeTimer = {
+        slotId: slot.id,
+        topicId: slot.topicId,
+        subjectId: slot.subjectId,
+        plannedMins: slot.allocatedMins,
+        secondsLeft: slot.allocatedMins * 60,
+        elapsedSecs: 0,
+        interruptions: 0,
+        running: false,
+        interval: null
+      };
+      navigate('tracker');
+    }
+
+    function toggleStudyTimer() {
+      if (activeTimer.running) {
+        clearInterval(activeTimer.interval);
+        activeTimer.running = false;
+        renderPage();
+        return;
+      }
+      activeTimer.running = true;
+      activeTimer.interval = setInterval(() => {
+        activeTimer.elapsedSecs++;
+        if (activeTimer.secondsLeft > 0) activeTimer.secondsLeft--;
+        const disp = document.getElementById('live-timer-clock');
+        if (disp) {
+          const m = Math.floor(activeTimer.secondsLeft / 60);
+          const s = activeTimer.secondsLeft % 60;
+          disp.textContent = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+        }
+      }, 1000);
+      renderPage();
+    }
+
+    function recordInterruption() {
+      activeTimer.interruptions++;
+      renderPage();
+    }
+
+    function stopAndSaveSession(confirmTopicComplete) {
+      clearInterval(activeTimer.interval);
+      activeTimer.running = false;
+      const actualMins = Math.max(1, Math.round(activeTimer.elapsedSecs / 60));
+      const slot = state.schedule.find(s => s.id === activeTimer.slotId);
+      if (slot) {
+        slot.actualMins += actualMins;
+        if (confirmTopicComplete) slot.status = 'Completed';
+      }
+      const found = getAllTopicsFlat().find(x => x.topic.id === activeTimer.topicId);
+      if (found) {
+        found.topic.spentMins += actualMins;
+        found.topic.status = confirmTopicComplete ? 'Completed' : 'In Progress';
+      }
+      state.studyLogs.unshift({
+        date: new Date().toLocaleDateString(),
+        subject: slot ? slot.subjectName : 'General Study',
+        topic: slot ? slot.topicTitle : 'Focus Session',
+        planned: activeTimer.plannedMins,
+        actual: actualMins,
+        interruptions: activeTimer.interruptions,
+        completed: confirmTopicComplete
+      });
+      saveState();
+      alert(`Recorded ${actualMins}m actual study (${activeTimer.interruptions} interruptions). Topic marked: ${confirmTopicComplete ? 'Completed' : 'In Progress (Student confirmation required)'}.`);
+      renderPage();
+    }
+
+    function viewProgressTracker() {
+      const slot = state.schedule.find(s => s.id === activeTimer.slotId);
+      const m = Math.floor(activeTimer.secondsLeft / 60);
+      const s = activeTimer.secondsLeft % 60;
+      const actualLogged = Math.floor(activeTimer.elapsedSecs / 60);
+      const remMins = Math.max(0, activeTimer.plannedMins - actualLogged);
+
+      return `
+        <div class="space-y-5">
+          <div>
+            <h2 class="text-xl font-bold">Actual Study Time Tracker</h2>
+            <p class="text-xs text-slate-400">Tracks planned vs. actual study minutes and distractions. Topics are never marked completed automatically—you confirm completion.</p>
+          </div>
+
+          <div class="p-6 rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 text-center space-y-4">
+            <span class="px-3 py-1 rounded-full bg-indigo-500/15 text-indigo-400 text-xs font-bold">
+              ${slot ? `${slot.subjectName}: ${slot.topicTitle}` : 'Select a session from Daily Schedule or start timer below'}
+            </span>
+            <div id="live-timer-clock" class="font-display font-black text-5xl tabular-nums text-indigo-500">
+              ${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}
+            </div>
+            <div class="flex justify-center gap-6 text-xs">
+              <span>Planned: <b>${activeTimer.plannedMins}m</b></span>
+              <span>Actual: <b class="text-emerald-400">${actualLogged}m</b></span>
+              <span>Remaining: <b class="text-amber-400">${remMins}m</b></span>
+              <span>Distractions: <b class="text-rose-400">${activeTimer.interruptions}</b></span>
+            </div>
+            <div class="flex flex-wrap justify-center gap-2 pt-2">
+              <button onclick="toggleStudyTimer()" class="px-5 py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-bold">
+                ${activeTimer.running ? '⏸ Pause Study' : '▶ Start / Resume Study'}
+              </button>
+              <button onclick="recordInterruption()" class="px-4 py-2.5 rounded-xl bg-rose-500/15 text-rose-400 border border-rose-500/30 text-xs font-bold">
+                ⚠️ Log Distraction
+              </button>
+              <button onclick="stopAndSaveSession(false)" class="px-4 py-2.5 rounded-xl bg-slate-700 text-white text-xs font-bold">
+                ⏹ Stop &amp; Save (Keep In Progress)
+              </button>
+              <button onclick="stopAndSaveSession(true)" class="px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">
+                ✅ Stop &amp; Confirm Topic Completed
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function viewAnalytics() {
+      const totalPlanned = state.studyLogs.reduce((a, b) => a + b.planned, 0);
+      const totalActual = state.studyLogs.reduce((a, b) => a + b.actual, 0);
+      const focusRatio = totalPlanned > 0 ? Math.round((totalActual / totalPlanned) * 100) : 0;
+
+      return `
+        <div class="space-y-5">
+          <h2 class="text-xl font-bold">Study Performance &amp; Consistency Analytics</h2>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div class="p-4 rounded-2xl bg-white dark:bg-[#111827] border border-slate-800">
+              <p class="text-xs text-slate-400">Cumulative Planned Time</p>
+              <p class="font-display font-bold text-2xl mt-1">${formatDuration(totalPlanned)}</p>
+            </div>
+            <div class="p-4 rounded-2xl bg-white dark:bg-[#111827] border border-slate-800">
+              <p class="text-xs text-slate-400">Cumulative Actual Time</p>
+              <p class="font-display font-bold text-2xl mt-1 text-emerald-400">${formatDuration(totalActual)}</p>
+            </div>
+            <div class="p-4 rounded-2xl bg-white dark:bg-[#111827] border border-slate-800">
+              <p class="text-xs text-slate-400">Plan Adherence Rate</p>
+              <p class="font-display font-bold text-2xl mt-1 text-cyan-400">${focusRatio}%</p>
+            </div>
+          </div>
+
+          <div class="p-5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-800 space-y-2">
+            <h3 class="font-bold text-sm">Session History Log</h3>
+            ${!state.studyLogs.length ? `<p class="text-xs text-slate-400">No completed study logs yet.</p>` : state.studyLogs.map(l => `
+              <div class="p-3 rounded-xl bg-slate-900 border border-slate-800 flex justify-between text-xs">
+                <div>
+                  <p class="font-bold">${l.subject}: ${l.topic}</p>
+                  <p class="text-[10px] text-slate-400">${l.date} • Distractions: ${l.interruptions}</p>
+                </div>
+                <div class="text-right">
+                  <p class="font-bold text-emerald-400">Actual: ${l.actual}m / Planned: ${l.planned}m</p>
+                  <span class="text-[10px] ${l.completed ? 'text-emerald-400' : 'text-amber-400'}">${l.completed ? 'Topic Confirmed Done' : 'In Progress'}</span>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function viewExamPrep() {
+      const dailyMins = Number(state.profile.dailyStudyHours || 4) * 60;
+      return `
+        <div class="space-y-5">
+          <div>
+            <h2 class="text-xl font-bold">Exam Preparation &amp; Realistic Feasibility Mode</h2>
+            <p class="text-xs text-slate-400">Calculates days left, remaining syllabus minutes, and realistic completion estimates—warning you if daily hours are insufficient.</p>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            ${!state.subjects.length ? `<p class="text-xs text-slate-400">Add subjects with exam dates first.</p>` : state.subjects.map(sub => {
+              const topics = (sub.units || []).flatMap(u => u.topics || []);
+              const remTopics = topics.filter(t => t.status !== 'Completed');
+              const remStudyMins = remTopics.reduce((a, t) => a + Math.max(20, Number(t.estMins || 45) - Number(t.spentMins || 0)), 0);
+              const revisionAndMockMins = Math.round(remStudyMins * 0.35);
+              const totalNeeded = remStudyMins + revisionAndMockMins;
+              const daysLeft = sub.examDate ? Math.max(1, Math.ceil((new Date(sub.examDate) - new Date()) / (1000 * 3600 * 24))) : 30;
+              const neededPerDay = Math.round(totalNeeded / daysLeft);
+              const realistic = neededPerDay <= dailyMins * 0.7;
+
+              return `
+                <div class="p-4 rounded-2xl bg-white dark:bg-[#111827] border ${realistic ? 'border-slate-800' : 'border-rose-500/50'} space-y-2">
+                  <div class="flex justify-between items-center">
+                    <h3 class="font-bold text-sm">${sub.name}</h3>
+                    <span class="px-2 py-0.5 rounded bg-amber-500/15 text-amber-400 text-xs font-bold">${daysLeft} days left</span>
+                  </div>
+                  <p class="text-xs text-slate-400">Remaining Topics: <b>${remTopics.length}</b> • Study + Revision Needed: <b>${formatDuration(totalNeeded)}</b></p>
+                  <p class="text-xs">Required Pace: <b class="text-cyan-400">${formatDuration(neededPerDay)}/day</b> (incl. practice tests)</p>
+                  <div class="p-2.5 rounded-xl text-xs font-semibold ${realistic ? 'bg-emerald-500/10 text-emerald-400' : 'bg-rose-500/15 text-rose-400'}">
+                    ${realistic
+                      ? '✅ Realistic: Syllabus + revision can be completed on schedule.'
+                      : '⚠️ Capacity Warning: Required daily hours exceed your realistic allocation for this subject. Increase daily study hours or prioritize high-weight units.'}
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function sendAssistantQuery(customPrompt = null) {
+      const input = document.getElementById('ai-chat-input');
+      const q = (customPrompt || input?.value || '').trim();
+      if (!q) return;
+      state.chatHistory.push({ role: 'user', text: q });
+
+      const lower = q.toLowerCase();
+      const allTopics = getAllTopicsFlat();
+      const pending = allTopics.filter(x => x.topic.status !== 'Completed');
+      const weak = pending.filter(x => x.topic.strength === 'Weak');
+      const scored = state.subjects.map(s => ({ sub: s, w: computeSubjectPriority(s) })).sort((a, b) => b.w - a.w);
+      let reply = '';
+
+      if (!state.subjects.length) {
+        reply = 'You have not entered any subjects yet. Go to "2. My Subjects" to add your courses first.';
+      } else if (lower.includes('tomorrow') || lower.includes('reschedule')) {
+        reschedulePendingTopics();
+        reply = `I recalculated your ${pending.length} pending topic(s) into tomorrow's free windows around your college timetable while respecting your ${state.profile.dailyStudyHours}h daily limit.`;
+      } else if (lower.includes('now') || lower.includes('study')) {
+        const top = scored[0]?.sub;
+        const nextT = pending.find(x => x.sub.id === top?.id) || pending[0];
+        reply = nextT
+          ? `Study **${nextT.sub.name}** (${nextT.unit.name}) → **${nextT.topic.title}** right now. It carries the highest priority score (${scored[0].w}) based on difficulty and exam proximity.`
+          : 'All entered topics are marked Completed! Focus on timed mock tests and weak-topic revision.';
+      } else if (lower.includes('attention') || lower.includes('weak') || lower.includes('revise')) {
+        reply = scored.length
+          ? `**${scored[0].sub.name}** needs the most attention (Priority ${scored[0].w}). Weak topics to revise: ${weak.length ? weak.map(x => x.topic.title).join(', ') : 'None tagged yet'}.`
+          : 'No subjects available.';
+      } else {
+        reply = `Across **${state.subjects.length} subject(s)**, you have completed **${allTopics.length - pending.length} of ${allTopics.length} topics** (${pending.length} remaining). Highest priority subject: **${scored[0]?.sub.name || 'N/A'}**.`;
+      }
+
+      state.chatHistory.push({ role: 'ai', text: reply });
+      saveState();
+      renderPage();
+    }
+
+    function viewAssistant() {
+      const quickPrompts = [
+        'What should I study now?',
+        'Which subject needs more attention?',
+        'How much syllabus is remaining?',
+        'Reschedule my pending topics'
+      ];
+      return `
+        <div class="space-y-4">
+          <div>
+            <h2 class="text-xl font-bold">AI Academic Assistant</h2>
+            <p class="text-xs text-slate-400">Answers using your live subjects, syllabus completion, exam dates, and logged study hours.</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            ${quickPrompts.map(qp => `<button onclick="sendAssistantQuery('${qp}')" class="px-3 py-1.5 rounded-xl bg-indigo-500/15 text-indigo-400 border border-indigo-500/30 text-xs font-semibold">${qp}</button>`).join('')}
+          </div>
+          <div class="p-4 rounded-2xl bg-white dark:bg-[#111827] border border-slate-800 space-y-3 max-h-96 overflow-y-auto">
+            ${state.chatHistory.map(m => `
+              <div class="p-3 rounded-xl text-xs ${m.role === 'user' ? 'bg-indigo-600 text-white ml-8' : 'bg-slate-900 border border-slate-800 mr-8'}">
+                <p class="font-bold text-[10px] uppercase opacity-75 mb-1">${m.role === 'user' ? 'You' : 'Zenkai AI'}</p>
+                <p>${m.text}</p>
+              </div>
+            `).join('')}
+          </div>
+          <form onsubmit="event.preventDefault(); sendAssistantQuery();" class="flex gap-2">
+            <input id="ai-chat-input" placeholder="Ask about your syllabus, exams, or schedule..." class="flex-1 px-3 py-2.5 rounded-xl bg-white dark:bg-[#111827] border border-slate-700 text-xs" />
+            <button type="submit" class="px-5 py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-bold">Ask AI</button>
+          </form>
+        </div>
+      `;
+    }
+
+    function saveProfileHandler(e) {
+      e.preventDefault();
+      state.profile = {
+        name: document.getElementById('p-name').value.trim(),
+        college: document.getElementById('p-college').value.trim(),
+        degree: document.getElementById('p-degree').value.trim(),
+        semester: document.getElementById('p-sem').value.trim(),
+        goals: document.getElementById('p-goals').value.trim(),
+        targetCgpa: document.getElementById('p-cgpa').value.trim(),
+        dailyStudyHours: parseFloat(document.getElementById('p-hours').value || '4'),
+        preferredStudy: document.getElementById('p-pref').value.trim(),
+        sleepStart: document.getElementById('p-sleep-start').value,
+        sleepEnd: document.getElementById('p-sleep-end').value
+      };
+      saveState();
+      alert('Student profile saved!');
+      renderPage();
+    }
+
+    function viewSettings() {
+      const p = state.profile;
+      return `
+        <div class="space-y-5">
+          <div>
+            <h2 class="text-xl font-bold">Student Profile &amp; Preferences</h2>
+            <p class="text-xs text-slate-400">Configure your academic details, daily available study hours, and sleep timings.</p>
+          </div>
+          <form onsubmit="saveProfileHandler(event)" class="p-5 rounded-2xl bg-white dark:bg-[#111827] border border-slate-800 grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+            <div>
+              <label class="text-slate-400 block mb-1">Student Name</label>
+              <input id="p-name" value="${p.name}" placeholder="e.g., Chebrolu Vijay" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700" />
+            </div>
+            <div>
+              <label class="text-slate-400 block mb-1">College Name</label>
+              <input id="p-college" value="${p.college}" placeholder="e.g., VIT Vellore" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700" />
+            </div>
+            <div>
+              <label class="text-slate-400 block mb-1">Degree &amp; Branch</label>
+              <input id="p-degree" value="${p.degree}" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700" />
+            </div>
+            <div>
+              <label class="text-slate-400 block mb-1">Current Semester</label>
+              <input id="p-sem" value="${p.semester}" placeholder="e.g., Semester 2" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700" />
+            </div>
+            <div>
+              <label class="text-slate-400 block mb-1">Target CGPA</label>
+              <input id="p-cgpa" value="${p.targetCgpa}" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700" />
+            </div>
+            <div>
+              <label class="text-slate-400 block mb-1">Daily Available Study Hours</label>
+              <input id="p-hours" type="number" step="0.5" min="1" max="14" value="${p.dailyStudyHours}" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700" />
+            </div>
+            <div>
+              <label class="text-slate-400 block mb-1">Preferred Study Window</label>
+              <input id="p-pref" value="${p.preferredStudy}" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700" />
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="text-slate-400 block mb-1">Sleep Start</label>
+                <input id="p-sleep-start" type="time" value="${p.sleepStart}" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700" />
+              </div>
+              <div>
+                <label class="text-slate-400 block mb-1">Wake Up</label>
+                <input id="p-sleep-end" type="time" value="${p.sleepEnd}" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700" />
+              </div>
+            </div>
+            <div class="sm:col-span-2">
+              <label class="text-slate-400 block mb-1">Academic Goals</label>
+              <input id="p-goals" value="${p.goals}" placeholder="e.g., 9+ CGPA, Strong DSA & GATE CSE foundation" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700" />
+            </div>
+            <button type="submit" class="sm:col-span-2 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold">Save Profile</button>
+          </form>
+        </div>
+      `;
+    }
+
+    document.documentElement.classList.toggle('dark', state.theme === 'dark');
+    renderNav();
+    renderPage();
+  </script>
+</body>
+</html>
